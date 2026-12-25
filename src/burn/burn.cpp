@@ -66,6 +66,7 @@ double dForcedFrameRate   = 60.00;
 bool bBurnUseBlend        = true;
 INT32 nBurnFPS            = 6000;
 INT32 nBurnCPUSpeedAdjust = 0x0100;	// CPU speed adjustment (clock * nBurnCPUSpeedAdjust / 0x0100)
+INT32 bBurnUseRecompiler = 0;		// CPU cores with a recompiler use it (they check before each run)
 
 // Burn Draw:
 UINT8* pBurnDraw = NULL;			// Pointer to correctly sized bitmap
@@ -976,6 +977,7 @@ extern "C" INT32 BurnDrvInit()
 	BurnTimerPreInit();
 
 	BurnOutputReset();
+	BurnArtworkSetBuiltinOverlay(NULL, 0, 0, 0, 0, 0);	// clear one left by a driver whose Init failed after registering it
 
 	ARTWORK_DRIVER_CALL(nReturnValue = pDriver[nBurnDrvActive]->Init());	// Forward to drivers function
 

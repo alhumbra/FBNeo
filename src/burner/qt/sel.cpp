@@ -93,13 +93,14 @@ static const UINT64 MASKNGP			= HWBIT(HARDWARE_PREFIX_NGP);
 static const UINT64 MASKCHANNELF	= HWBIT(HARDWARE_PREFIX_CHANNELF);
 static const UINT64 MASKASTROHOME	= HWBIT(HARDWARE_ASTROHOME);
 static const UINT64 MASKATARI2600	= HWBIT(HARDWARE_ATARI2600);
+static const UINT64 MASKPSX		= HWBIT(HARDWARE_SONY_PSX_ARCADE);
 
-static const UINT64 MASKALL = (MASKCAPMISC | MASKCAVE | MASKCPS | MASKCPS2 | MASKCPS3 | MASKDATAEAST | MASKGALAXIAN | MASKIREM | MASKKANEKO | MASKKONAMI | MASKNEOGEO | MASKPACMAN | MASKPGM | MASKPGM2 | MASKPSIKYO | MASKSEGA | MASKSETA | MASKTAITO | MASKTECHNOS | MASKTOAPLAN | MASKMISCPRE90S | MASKMISCPOST90S | MASKMEGADRIVE | MASKPCENGINE | MASKSMS | MASKGG | MASKSG1000 | MASKCOLECO | MASKMSX | MASKSPECTRUM | MASKMIDWAY | MASKNES | MASKFDS | MASKSNES | MASKNGP | MASKCHANNELF | MASKASTROHOME | MASKGBA | MASKATARI2600);
+static const UINT64 MASKALL = (MASKCAPMISC | MASKCAVE | MASKCPS | MASKCPS2 | MASKCPS3 | MASKDATAEAST | MASKGALAXIAN | MASKIREM | MASKKANEKO | MASKKONAMI | MASKNEOGEO | MASKPACMAN | MASKPGM | MASKPGM2 | MASKPSIKYO | MASKSEGA | MASKSETA | MASKTAITO | MASKTECHNOS | MASKTOAPLAN | MASKMISCPRE90S | MASKMISCPOST90S | MASKMEGADRIVE | MASKPCENGINE | MASKSMS | MASKGG | MASKSG1000 | MASKCOLECO | MASKMSX | MASKSPECTRUM | MASKMIDWAY | MASKNES | MASKFDS | MASKSNES | MASKNGP | MASKCHANNELF | MASKASTROHOME | MASKGBA | MASKATARI2600 | MASKPSX);
 
 #define MASKCAPGRP				(MASKCAPMISC | MASKCPS | MASKCPS2 | MASKCPS3)
 #define MASKSEGAGRP				(MASKSEGA | MASKSG1000 | MASKSMS | MASKMEGADRIVE | MASKGG)
 
-#define MASKARCADE				(MASKCAPGRP | MASKCAVE | MASKDATAEAST | MASKGALAXIAN | MASKIREM | MASKKANEKO | MASKKONAMI | MASKMIDWAY | MASKNEOGEO | MASKPACMAN | MASKPGM | MASKPGM2 | MASKPSIKYO | MASKSEGA | MASKSETA | MASKTAITO | MASKTECHNOS | MASKTOAPLAN | MASKMISCPRE90S | MASKMISCPOST90S)
+#define MASKARCADE				(MASKCAPGRP | MASKCAVE | MASKDATAEAST | MASKGALAXIAN | MASKIREM | MASKKANEKO | MASKKONAMI | MASKMIDWAY | MASKNEOGEO | MASKPACMAN | MASKPGM | MASKPGM2 | MASKPSIKYO | MASKSEGA | MASKSETA | MASKTAITO | MASKTECHNOS | MASKTOAPLAN | MASKMISCPRE90S | MASKMISCPOST90S | MASKPSX)
 #define MASKCONSOLE				(MASKMEGADRIVE | MASKPCENGINE | MASKSMS | MASKGG | MASKSG1000 | MASKCOLECO | MASKMSX | MASKSPECTRUM | MASKNES | MASKFDS | MASKSNES | MASKGBA | MASKNGP | MASKCHANNELF | MASKASTROHOME | MASKATARI2600)
 
 UINT64 nLoadMenuShowX			= 0;
@@ -438,6 +439,7 @@ std::vector<FilterDef> FilterTree()
 				{ "PGM", FK_HARDWARE, MASKPGM, 0, {} },
 				{ "PGM2", FK_HARDWARE, MASKPGM2, 0, {} },
 				{ "Psikyo", FK_HARDWARE, MASKPSIKYO, 0, {} },
+				{ "Sony PSX-based", FK_HARDWARE, MASKPSX, 0, {} },
 				{ "Sega", FK_NONE, 0, 1 << 6, {
 					{ "SG-1000", FK_HARDWARE, MASKSG1000, 0, {} },
 					{ "Master System", FK_HARDWARE, MASKSMS, 0, {} },
@@ -498,6 +500,9 @@ public:
 	bool bBuilding = false;
 	bool bFilterSync = false;
 	QPixmap PreviewPix, TitlePix;
+	QTimer PreviewTimer;
+	INT32 nPreviewIndex = 1;
+	bool bPreviewTryParent = false;
 
 	SelectDialog() : QDialog(NULL)
 	{
@@ -645,6 +650,8 @@ public:
 		SearchTimer.setSingleShot(true);
 		SearchTimer.setInterval(500);
 		connect(&SearchTimer, &QTimer::timeout, this, [this] { RebuildEverything(); });
+		PreviewTimer.setInterval(2500);
+		connect(&PreviewTimer, &QTimer::timeout, this, [this] { UpdatePreview(false); });
 		RebuildTimer.setSingleShot(true);
 		RebuildTimer.setInterval(0);
 		connect(&RebuildTimer, &QTimer::timeout, this, [this] { RebuildEverything(); });
@@ -748,6 +755,7 @@ public:
 
 	void RefreshPanel()
 	{
+		PreviewTimer.stop();
 		PreviewPix = QPixmap();
 		TitlePix = QPixmap();
 		pPreview->clear();
@@ -1233,19 +1241,75 @@ public:
 		}
 	}
 
-	static QPixmap LoadImage(const TCHAR* szPath, const char* szPrefix)
+	QString OpenPreview(INT32 nIndex, const TCHAR* szPath)
 	{
 		const QString szBase = QString::fromUtf8(szPath);
-		for (const char* szName : { BurnDrvGetTextA(DRV_NAME), BurnDrvGetTextA(DRV_PARENT) }) {
-			if (szName == NULL) continue;
-			for (const QString& szFile : { szBase + FromA(szName) + QStringLiteral(".png"), szBase + FromA(szName) + QStringLiteral(" [01].png") }) {
-				QPixmap Pix;
-				if (QFileInfo::exists(szFile) && Pix.load(szFile)) {
-					return Pix;
-				}
+		auto Find = [&](const char* szName) -> QString {
+			const QString szGame = szBase + FromA(szName);
+			if (nIndex <= 1 && QFileInfo::exists(szGame + QStringLiteral(".png"))) {
+				return szGame + QStringLiteral(".png");
 			}
+			const QString szFile = szGame + QString::asprintf(" [%02i].png", nIndex);
+			return QFileInfo::exists(szFile) ? szFile : QString();
+		};
+		QString szFile = Find(BurnDrvGetTextA(DRV_NAME));
+		if (nIndex <= 1) {
+			bPreviewTryParent = szFile.isEmpty();
+		}
+		if (szFile.isEmpty() && BurnDrvGetTextA(DRV_PARENT) && bPreviewTryParent) {
+			szFile = Find(BurnDrvGetTextA(DRV_PARENT));
+		}
+		return szFile;
+	}
+
+	QPixmap LoadImage(INT32 nIndex, const TCHAR* szPath, const char* szPrefix)
+	{
+		const QString szFile = OpenPreview(nIndex, szPath);
+		QPixmap Pix;
+		if (!szFile.isEmpty() && Pix.load(szFile)) {
+			return Pix;
 		}
 		return QtLoadSupportImage(szPath, szPrefix);
+	}
+
+	void UpdatePreview(bool bReset)
+	{
+		const INT32 nOldIndex = bReset ? -1 : nPreviewIndex;
+		nPreviewIndex = bReset ? 1 : nPreviewIndex + 1;
+		if (bReset) {
+			PreviewTimer.stop();
+		}
+		if (nDialogSelect < 0) {
+			return;
+		}
+		nBurnDrvActive = nDialogSelect;
+		if (nPreviewIndex == nOldIndex) {
+			return;
+		}
+
+		QString szFile = OpenPreview(nPreviewIndex, szAppPreviewsPath);
+		if (szFile.isEmpty() && nPreviewIndex > 1) {
+			if (nPreviewIndex == 2) {
+				PreviewTimer.stop();
+				return;
+			}
+			nPreviewIndex = 1;
+			szFile = OpenPreview(nPreviewIndex, szAppPreviewsPath);
+		}
+
+		QPixmap Pix;
+		if (szFile.isEmpty() || !Pix.load(szFile)) {
+			Pix = QtLoadSupportImage(szAppPreviewsPath, "previews");
+		}
+		if (Pix.isNull()) {
+			PreviewTimer.stop();
+			PreviewPix = QPixmap();
+			ShowImage(pPreview, PreviewPix);
+			return;
+		}
+		PreviewPix = Pix;
+		ShowImage(pPreview, PreviewPix);
+		PreviewTimer.start();
 	}
 
 	void ShowImage(QLabel* pLabel, const QPixmap& Pix)
@@ -1279,9 +1343,8 @@ public:
 			pApplyIps->setEnabled(false);
 		}
 
-		PreviewPix = LoadImage(szAppPreviewsPath, "previews");
-		TitlePix = LoadImage(szAppTitlesPath, "titles");
-		ShowImage(pPreview, PreviewPix);
+		UpdatePreview(true);
+		TitlePix = LoadImage(0, szAppTitlesPath, "titles");
 		ShowImage(pTitle, TitlePix);
 
 		const INT32 nGetTextFlags = (nLoadMenuShowY & ASCIIONLY) ? DRV_ASCIIONLY : 0;

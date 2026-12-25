@@ -6,6 +6,10 @@
 #include <QFileInfo>
 #include <QStringList>
 #include <QStandardPaths>
+#include <QIcon>
+#include <QSaveFile>
+#include <QBuffer>
+#include <QPixmap>
 
 #include "burner.h"
 #include "inp_qt.h"
@@ -14,6 +18,59 @@
 
 #include <unistd.h>
 #include <sys/stat.h>
+#include <time.h>
+
+static void WriteIfChanged(const QString& szPath, const QByteArray& Data)
+{
+	QFile Old(szPath);
+	if (Old.open(QIODevice::ReadOnly) && Old.readAll() == Data) {
+		return;
+	}
+	Old.close();
+	QDir().mkpath(QFileInfo(szPath).absolutePath());
+	QSaveFile File(szPath);
+	if (File.open(QIODevice::WriteOnly)) {
+		File.write(Data);
+		File.commit();
+	}
+}
+
+static void InstallDesktopEntry()
+{
+	const QString szData = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+	if (szData.isEmpty()) {
+		return;
+	}
+
+	const QString szIcon = szData + QStringLiteral("/icons/hicolor/128x128/apps/fbneo.png");
+	const QIcon Icon = QtAppIcon();
+	if (!Icon.isNull()) {
+		QByteArray Png;
+		QBuffer Buffer(&Png);
+		Buffer.open(QIODevice::WriteOnly);
+		Icon.pixmap(128, 128).save(&Buffer, "PNG");
+		WriteIfChanged(szIcon, Png);
+	}
+
+	QString szExec = QCoreApplication::applicationFilePath();
+	szExec.replace(QLatin1Char('\\'), QStringLiteral("\\\\")).replace(QLatin1Char('"'), QStringLiteral("\\\"")).replace(QLatin1Char('$'), QStringLiteral("\\$")).replace(QLatin1Char('`'), QStringLiteral("\\`")).replace(QLatin1Char('%'), QStringLiteral("%%"));
+	const QString szEntry = QStringLiteral(
+		"[Desktop Entry]\n"
+		"Type=Application\n"
+		"Name=FinalBurn Neo\n"
+		"Comment=Arcade and console emulator\n"
+		"Exec=\"%1\" %f\n"
+		"Icon=%2\n"
+		"Terminal=false\n"
+		"Categories=Game;Emulator;\n"
+		"StartupWMClass=fbneo\n").arg(szExec, szIcon);
+	WriteIfChanged(szData + QStringLiteral("/applications/fbneo.desktop"), szEntry.toUtf8());
+}
+
+static void CheatScriptOutput(const char* pszText)
+{
+	VidSNewTinyMsg(pszText, 0, 5, 5);
+}
 
 INT32 nAppVirtualFps = 6000;
 TCHAR szAppBurnVer[16] = _T("");
@@ -22,6 +79,7 @@ bool bQuietLoading = false;
 bool bDontInitMedia = false;
 bool bAlwaysProcessKeyboardInput = false;
 
+#if defined (FBNEO_DEBUG)
 static const TCHAR* AppFixFormat(const TCHAR* pszFormat, TCHAR* pszOut, size_t nOutSize)
 {
 	if (pszFormat == NULL || strpbrk(pszFormat, "SC") == NULL) {
@@ -49,31 +107,149 @@ static const TCHAR* AppFixFormat(const TCHAR* pszFormat, TCHAR* pszOut, size_t n
 	return pszOut;
 }
 
-static INT32 __cdecl AppDebugPrintf(INT32 , TCHAR* pszFormat, ...)
+bool bDisableDebugConsole = true;
+static FILE* DebugLog = NULL;
+static bool bEchoLog = true;
+static INT32 nPrevConsoleStatus = -1;
+
+static void AppDebugLogStatus(INT32 nStatus)
+{
+	if (DebugLog == NULL || nStatus == nPrevConsoleStatus) {
+		return;
+	}
+	switch (nStatus) {
+		case PRINT_ERROR:
+			fprintf(DebugLog, "</div><div class=\"error\">");
+			break;
+		case PRINT_IMPORTANT:
+			fprintf(DebugLog, "</div><div class=\"important\">");
+			break;
+		case PRINT_UI:
+			fprintf(DebugLog, "</div><div class=\"ui\">");
+			break;
+		case PRINT_LEVEL1: case PRINT_LEVEL2: case PRINT_LEVEL3: case PRINT_LEVEL4: case PRINT_LEVEL5:
+		case PRINT_LEVEL6: case PRINT_LEVEL7: case PRINT_LEVEL8: case PRINT_LEVEL9: case PRINT_LEVEL10:
+			fprintf(DebugLog, "</div><div class=\"level%d\">", nStatus - PRINT_LEVEL1 + 1);
+			break;
+		default:
+			fprintf(DebugLog, "</div><div class=\"normal\">");
+	}
+}
+
+static void tcharstrreplace(TCHAR* pszSRBuffer, const TCHAR* pszFind, const TCHAR* pszReplace)
+{
+	if (pszSRBuffer == NULL || pszFind == NULL || pszReplace == NULL)
+		return;
+
+	int lenFind = _tcslen(pszFind);
+	int lenReplace = _tcslen(pszReplace);
+	int lenSRBuffer = _tcslen(pszSRBuffer) + 1;
+
+	for (int i = 0; (lenSRBuffer > lenFind) && (i < lenSRBuffer - lenFind); i++) {
+		if (!memcmp(pszFind, &pszSRBuffer[i], lenFind * sizeof(TCHAR))) {
+			if (lenFind == lenReplace) {
+				memcpy(&pszSRBuffer[i], pszReplace, lenReplace * sizeof(TCHAR));
+				i += lenReplace - 1;
+			} else if (lenFind > lenReplace) {
+				memcpy(&pszSRBuffer[i], pszReplace, lenReplace * sizeof(TCHAR));
+				i += lenReplace;
+				int delta = lenFind - lenReplace;
+				lenSRBuffer -= delta;
+				memmove(&pszSRBuffer[i], &pszSRBuffer[i + delta], (lenSRBuffer - i) * sizeof(TCHAR));
+				i--;
+			}
+		}
+	}
+}
+
+static INT32 AppDebugConsoleColour(INT32 nStatus)
+{
+	switch (nStatus) {
+		case PRINT_UI:
+			return DEBUGCONSOLE_UI;
+		case PRINT_IMPORTANT:
+		case PRINT_LEVEL1: case PRINT_LEVEL2: case PRINT_LEVEL3: case PRINT_LEVEL4: case PRINT_LEVEL5:
+		case PRINT_LEVEL6: case PRINT_LEVEL7: case PRINT_LEVEL8: case PRINT_LEVEL9: case PRINT_LEVEL10:
+			return DEBUGCONSOLE_BRIGHT;
+		case PRINT_ERROR:
+			return DEBUGCONSOLE_ERROR;
+		default:
+			return DEBUGCONSOLE_NORMAL;
+	}
+}
+
+static void AppDebugConsole(INT32 nStatus, const TCHAR* pszFormat, va_list vaFormat)
+{
+	TCHAR szConsoleBuffer[1024];
+	vsnprintf(szConsoleBuffer, sizeof(szConsoleBuffer), pszFormat, vaFormat);
+	tcharstrreplace(szConsoleBuffer, _T(SEPERATOR_1), _T(" * "));
+	QtDebugConsoleWrite(AppDebugConsoleColour(nStatus), szConsoleBuffer);
+}
+
+static INT32 __cdecl AppDebugPrintf(INT32 nStatus, TCHAR* pszFormat, ...)
 {
 	TCHAR szFormat[1024];
+	const TCHAR* pszFixed = AppFixFormat(pszFormat, szFormat, sizeof(szFormat));
 
 	va_list vaFormat;
 	va_start(vaFormat, pszFormat);
-	vfprintf(stderr, AppFixFormat(pszFormat, szFormat, sizeof(szFormat)), vaFormat);
+	if (DebugLog) {
+		va_list vaLog;
+		va_copy(vaLog, vaFormat);
+		AppDebugLogStatus(nStatus);
+		vfprintf(DebugLog, pszFixed, vaLog);
+		fflush(DebugLog);
+		va_end(vaLog);
+	}
+	if (!bDisableDebugConsole && (!DebugLog || bEchoLog)) {
+		AppDebugConsole(nStatus, pszFixed, vaFormat);
+	}
+	nPrevConsoleStatus = nStatus;
 	va_end(vaFormat);
 
 	return 0;
 }
+#endif
 
 INT32 AppDprintf(const TCHAR* pszFormat, ...)
 {
 #if defined (FBNEO_DEBUG)
 	TCHAR szFormat[1024];
+	const TCHAR* pszFixed = AppFixFormat(pszFormat, szFormat, sizeof(szFormat));
 
 	va_list vaFormat;
 	va_start(vaFormat, pszFormat);
-	vfprintf(stderr, AppFixFormat(pszFormat, szFormat, sizeof(szFormat)), vaFormat);
+	if (DebugLog) {
+		va_list vaLog;
+		va_copy(vaLog, vaFormat);
+		AppDebugLogStatus(PRINT_UI);
+		vfprintf(DebugLog, pszFixed, vaLog);
+		fflush(DebugLog);
+		va_end(vaLog);
+	}
+	nPrevConsoleStatus = PRINT_UI;
+	if (!bDisableDebugConsole) {
+		AppDebugConsole(PRINT_UI, pszFixed, vaFormat);
+	}
 	va_end(vaFormat);
 #else
 	(void)pszFormat;
 #endif
 	return 0;
+}
+
+static void CloseDebugLog()
+{
+#if defined (FBNEO_DEBUG)
+	if (DebugLog) {
+		fprintf(DebugLog, "</pre></body></html>");
+		fclose(DebugLog);
+		DebugLog = NULL;
+	}
+	if (!bDisableDebugConsole) {
+		QtDebugConsoleClose();
+	}
+#endif
 }
 
 char* TCHARToANSI(const TCHAR* pszInString, char* pszOutString, int nOutSize)
@@ -179,13 +355,66 @@ static void AddRomPaths(const QStringList& Paths)
 	szAppRomPaths[DIRS_MAX - 1][0] = 0;
 }
 
+static void OpenDebugLog()
+{
+#if defined (FBNEO_DEBUG)
+	time_t nTime;
+	time(&nTime);
+	tm* tmTime = localtime(&nTime);
+
+	DebugLog = fopen("zzBurnDebug.html", "wt");
+	if (DebugLog) {
+		fprintf(DebugLog, "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\">");
+		fprintf(DebugLog, "<html><head><meta http-equiv=Content-Type content=\"text/html; charset=utf-8\"><script src=\"https://ajax.googleapis.com/ajax/libs/jquery/3.2.1/jquery.min.js\"></script>");
+		fprintf(DebugLog, "<style>body{color:#333333;}.error,.error_chb{color:#ff3f3f;}.important,.important_chb{color:#000000;}.normal,.level1,.level2,.level3,.level4,.level5,.level6,.level7,.level8,.level9,.level10,.normal_chb,.level1_chb,.level2_chb,.level3_chb,.level4_chb,.level5_chb,.level6_chb,.level7_chb,.level8_chb,.level9_chb,.level10_chb{color:#009f00;}.ui{color:9f9f9f;}</style>");
+		fprintf(DebugLog, "</head><body><pre>");
+
+		fprintf(DebugLog, "<div style=\"font-size:16px;font-weight:bold;\">");
+		fprintf(DebugLog, "Debug log created by " APP_TITLE " v%.20s on %s", szAppBurnVer, asctime(tmTime));
+
+		fprintf(DebugLog, "</div><div style=\"margin-top:12px;\"><input type=\"checkbox\" id=\"chb_all\" onclick=\"$('input:checkbox').not(this).prop('checked', this.checked);\" checked>&nbsp;<label for=\"chb_all\">(Un)check All</label>");
+		fprintf(DebugLog, "</div><div style=\"margin-top:12px;\"><input type=\"checkbox\" id=\"chb_ui\" onclick=\"if(this.checked==true){$('.ui').show();}else{$('.ui').hide();}\" checked>&nbsp;<label for=\"chb_ui\" class=\"ui_chb\">UI</label>");
+		fprintf(DebugLog, "</div><div><input type=\"checkbox\" id=\"chb_normal\" onclick=\"if(this.checked==true){$('.normal').show();}else{$('.normal').hide();}\" checked>&nbsp;<label for=\"chb_normal\" class=\"normal_chb\">Normal</label>");
+		fprintf(DebugLog, "</div><div><input type=\"checkbox\" id=\"chb_important\" onclick=\"if(this.checked==true){$('.important').show();}else{$('.important').hide();}\" checked>&nbsp;<label for=\"chb_important\" class=\"important_chb\">Important</label>");
+		fprintf(DebugLog, "</div><div><input type=\"checkbox\" id=\"chb_error\" onclick=\"if(this.checked==true){$('.error').show();}else{$('.error').hide();}\" checked>&nbsp;<label for=\"chb_error\" class=\"error_chb\">Error</label>");
+		for (INT32 i = 1; i <= 10; i++) {
+			fprintf(DebugLog, "</div><div%s><input type=\"checkbox\" id=\"chb_level%d\" onclick=\"if(this.checked==true){$('.level%d').show();}else{$('.level%d').hide();}\" checked>&nbsp;<label for=\"chb_level%d\" class=\"level%d_chb\">Level %d</label>",
+				(i == 10) ? " style=\"margin-bottom:20px;\"" : "", i, i, i, i, i, i);
+		}
+		fflush(DebugLog);
+	}
+
+	if (!bDisableDebugConsole) {
+		QtDebugConsoleOpen();
+		QtDebugConsoleWrite(DEBUGCONSOLE_BRIGHT, "Welcome to the " APP_TITLE " debug console.\n");
+		QByteArray szText;
+		if (DebugLog) {
+			szText = "Debug messages are logged in " + AppBaseDirectory().toUtf8() + "/zzBurnDebug.html";
+			if (!DebugLog || bEchoLog) {
+				szText += ", and echod to this console";
+			}
+			szText += ".\n\n";
+		} else {
+			szText = "Debug messages are echod to this console.\n\n";
+		}
+		QtDebugConsoleWrite(DEBUGCONSOLE_TEXT, szText.constData());
+	}
+
+	nPrevConsoleStatus = -1;
+#endif
+}
+
 static INT32 AppInit()
 {
+#if defined (FBNEO_DEBUG)
 	bprintf = AppDebugPrintf;
+#endif
 
 	BurnLibInit();
 
 	ConfigAppLoad();
+
+	OpenDebugLog();
 
 	if (nIniVersion < nBurnVer) {
 		bprintf(PRINT_NORMAL, _T("  * First run: creating %s/config/fbneo.ini with the default settings\n"), AppBaseDirectory().toUtf8().constData());
@@ -196,6 +425,7 @@ static INT32 AppInit()
 	BurnerDoGameListLocalisation();
 
 	bCheatsAllowed = true;
+	pCheatScriptOutputCallback = CheatScriptOutput;
 
 	ComputeGammaLUT();
 
@@ -216,6 +446,7 @@ static INT32 AppExit()
 	AviStop();
 	DrvExit();
 	MediaExit();
+	AudSDL3Shutdown();
 	ScrnDestroy();
 	DestroySubDir();
 	BurnerExitGameListLocalisation();
@@ -393,6 +624,9 @@ static INT32 ProcessCmdLine(const char* szName, const char* szOpt2, INT32 nOptX,
 		}
 		POST_INITIALISE_MESSAGE;
 		return 0;
+	} else if (nNameLen > 4 && _tcscmp(&szName[nNameLen - 4], _T(".lua")) == 0) {
+		FBA_LoadLuaCode(szName);
+		return 0;
 	}
 
 	TCHAR szCDName[MAX_PATH];
@@ -506,6 +740,9 @@ int main(int argc, char** argv)
 	QObject::connect(&QuitWatch, &QTimer::timeout, [] { QtInputQuitWatch(); });
 	QuitWatch.start(200);
 	QApplication::setApplicationName(QStringLiteral("fbneo"));
+	QGuiApplication::setDesktopFileName(QStringLiteral("fbneo"));
+	QApplication::setWindowIcon(QtAppIcon());
+	InstallDesktopEntry();
 
 	QStringList RomPaths;
 	QByteArray szGame, szOpt2, szIps, szRomdata;
@@ -539,7 +776,7 @@ int main(int argc, char** argv)
 			}
 		} else if (szGame.isEmpty()) {
 			szGame = Args[a].toUtf8();
-			if ((szGame.endsWith(".fs") || szGame.endsWith(".fr")) && QFileInfo::exists(Args[a])) {
+			if ((szGame.endsWith(".fs") || szGame.endsWith(".fr") || szGame.endsWith(".lua")) && QFileInfo::exists(Args[a])) {
 				szGame = QFileInfo(Args[a]).absoluteFilePath().toUtf8();
 			}
 		}
@@ -589,6 +826,7 @@ int main(int argc, char** argv)
 	MenuExit();
 	FreeROMInfo();
 	AppExit();
+	CloseDebugLog();
 
 	if (QtGLOverrideRestartRequested()) {
 		if (szStartDir[0] && chdir(szStartDir)) {

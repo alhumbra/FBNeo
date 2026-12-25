@@ -69,6 +69,7 @@ all_burn_devices = {
     'qs1000': {'desc': 'QS1000 sound device', 'sources': ['qs1000.cpp']},
     'resnet': {'desc': 'Resistor network helper', 'sources': ['resnet.cpp']},
     'rtc9701': {'desc': 'Epson RTC-9701 clock', 'sources': ['rtc9701.cpp']},
+    'sega_315_5881': {'desc': 'Sega 315-5881 decryption', 'sources': ['sega_315_5881.cpp']},
     'seibucop': {'desc': 'Seibu COP protection', 'sources': ['seibucop.cpp']},
     'seibusnd': {'desc': 'Seibu sound system', 'sources': ['seibusnd.cpp']},
     'serflash': {'desc': 'Serial flash memory', 'sources': ['serflash.cpp']},
@@ -86,6 +87,7 @@ all_burn_devices = {
     'tms9928a': {'desc': 'TI TMS9928A VDP', 'sources': ['tms9928a.cpp']},
     'v3021': {'desc': 'V3021 RTC device', 'sources': ['v3021.cpp']},
     'vdc': {'desc': 'PC Engine VDC/VCE device', 'sources': ['vdc.cpp']},
+    'via6522': {'desc': 'MOS 6522 VIA', 'sources': ['via6522.cpp']},
     'watchdog': {'desc': 'Watchdog timer', 'sources': ['watchdog.cpp']},
     'x2212': {'desc': 'Xicor X2212 NVRAM', 'sources': ['x2212.cpp']},
 }

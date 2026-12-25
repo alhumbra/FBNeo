@@ -62,6 +62,16 @@ int Mips3MapHandler(uintptr_t nHandler, unsigned int nStart, unsigned int nEnd, 
 	return 0;
 }
 
+unsigned char *Mips3AllocRam(unsigned int nBytes)
+{
+	return mips3_alloc_ram(nBytes);
+}
+
+void Mips3FreeRam(unsigned char *pMemory)
+{
+	mips3_free_ram(pMemory);
+}
+
 void Mips3InvalidateRange(unsigned int nStart, unsigned int nEnd)
 {
 	mips3_invalidate(nStart, nEnd);
@@ -132,8 +142,9 @@ unsigned int Mips3GetPC()
 	return mips3_get_pc();
 }
 
-int Mips3UseRecompiler(bool)
+int Mips3UseRecompiler(bool use)
 {
+	mips3_use_recompiler(use ? 1 : 0);
 	return 0;
 }
 
@@ -202,6 +213,7 @@ int Mips3Init(int nType)
 	mips3_init(nType);
 
 	CpuCheatRegister(0, &Mips3Config);
+	CpuCheatSetPhysical(CHEAT_CPU_LAST, mips3_cheat_read8_physical, mips3_cheat_write8_physical);	// read / write go through the tlb
 
 	bMips3IntfInitted = 1;
 	return 0;

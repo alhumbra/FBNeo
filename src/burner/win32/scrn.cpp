@@ -2,6 +2,7 @@
 #include "burner.h"
 #include "pcecdlist.h"
 #include "segacdlist.h"
+#include "psxcdlist.h"
 #include <process.h>
 #include <shlobj.h>
 
@@ -1273,7 +1274,7 @@ static int OnCreate(HWND, LPCREATESTRUCT)	// HWND hwnd, LPCREATESTRUCT lpCreateS
 static void OnActivateApp(HWND hwnd, BOOL fActivate, DWORD /* dwThreadId */)
 {
 	bHasFocus = fActivate;
-	if (!kNetGame && bAutoPause && !bAltPause && hInpdDlg == NULL && hInpCheatDlg == NULL && hInpDIPSWDlg == NULL) {
+	if (!kNetGame && bAutoPause && !bAltPause && hInpdDlg == NULL && hInpCheatDlg == NULL && hInpDIPSWDlg == NULL && hMacroRecDlg == NULL) {
 		bRunPause = fActivate? 0 : 1;
 	}
 	if (fActivate == false && hwnd == hScrnWnd) {
@@ -1284,7 +1285,7 @@ static void OnActivateApp(HWND hwnd, BOOL fActivate, DWORD /* dwThreadId */)
 	}
 
 	if (fActivate) {
-		if (hInpdDlg || hInpCheatDlg || hInpDIPSWDlg || hDbgDlg) {
+		if (hInpdDlg || hInpCheatDlg || hInpDIPSWDlg || hDbgDlg || hMacroRecDlg) {
 			InputSetCooperativeLevel(false, bAlwaysProcessKeyboardInput);
 		} else {
 			GameInpCheckMouse();
@@ -1342,6 +1343,7 @@ static t_hw_Struct scrn_gamehw_cfg[] = {
 	{ "neogeocd",	{ HARDWARE_SNK_NEOCD, 0 } },
 	{ "pcecd",		{ HARDWARE_PCENGINE_PCE_CD, 0 } },
 	{ "segacd",		{ HARDWARE_SEGA_MEGACD, 0 } },
+	{ "psx",		{ HARDWARE_SONY_PSX_CONSOLE, 0 } },
 	{ "arcade",		{ ~0, 0 } }, // default, if not found above
 	{ "\0", { 0 } } // end
 };
@@ -1604,7 +1606,7 @@ static void QuitGame()
 bool BurnerDrvIsCDSystem()
 {
 	const UINT32 nHardware = BurnDrvGetHardwareCode() & HARDWARE_PUBLIC_MASK;
-	return (nHardware == HARDWARE_SNK_NEOCD || nHardware == HARDWARE_PCENGINE_PCE_CD || nHardware == HARDWARE_SEGA_MEGACD);
+	return (nHardware == HARDWARE_SNK_NEOCD || nHardware == HARDWARE_PCENGINE_PCE_CD || nHardware == HARDWARE_SEGA_MEGACD || nHardware == HARDWARE_SONY_PSX_CONSOLE);
 }
 
 static INT32 CDSystemGetDrvIndex(const TCHAR* pszDrvName)
@@ -1875,6 +1877,9 @@ INT32 BurnerQuickLoad(const INT32 nMode, const TCHAR* pszSelect)
 					break;
 				case CDLIST_PLATFORM_SEGACD:
 					pszDrvName = _T("md_segacd");
+					break;
+				case CDLIST_PLATFORM_PSX:
+					pszDrvName = _T("psx");
 					break;
 				default:
 					FBAPopupAddText(PUF_TEXT_DEFAULT, MAKEINTRESOURCE(IDS_ERR_CD_IMAGE_IDENTIFY), pszSelect);
@@ -2345,6 +2350,18 @@ static void OnCommand(HWND /*hDlg*/, int id, HWND /*hwndCtl*/, UINT codeNotify)
 
 		case MENU_INPUT_REDETECT:
 			POST_INITIALISE_MESSAGE;
+			break;
+
+		case MENU_INPUT_MACROS:
+			if (bDrvOkay && UseDialogs()) {
+				MacroRecDlgCreate();
+			}
+			break;
+
+		case MENU_INPUT_MACRO_RECORD:
+			if (bDrvOkay) {
+				MacroRecToggleRecord();
+			}
 			break;
 
 		case MENU_HOTKEYS:
@@ -3456,6 +3473,11 @@ static void OnCommand(HWND /*hDlg*/, int id, HWND /*hwndCtl*/, UINT codeNotify)
 
 		case MENU_USEBLEND:
 			bBurnUseBlend = !bBurnUseBlend;
+			break;
+
+		case MENU_USERECOMPILER:
+			// (the cores look at it before each run: it may change while a game runs)
+			bBurnUseRecompiler = !bBurnUseRecompiler;
 			break;
 
 		case MENU_GEARSHIFT:

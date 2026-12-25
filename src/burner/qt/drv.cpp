@@ -2,6 +2,7 @@
 #include "neocdlist.h"
 #include "pcecdlist.h"
 #include "segacdlist.h"
+#include "psxcdlist.h"
 
 INT32 bDrvOkay = 0;
 
@@ -199,7 +200,7 @@ INT32 DrvInit(INT32 nDrvNum, bool bRestore)
 	}
 
 	INT32 nHardware = BurnDrvGetHardwareCode() & HARDWARE_PUBLIC_MASK;
-	if (nHardware == HARDWARE_SNK_NEOCD || nHardware == HARDWARE_PCENGINE_PCE_CD || nHardware == HARDWARE_SEGA_MEGACD) {
+	if (nHardware == HARDWARE_SNK_NEOCD || nHardware == HARDWARE_PCENGINE_PCE_CD || nHardware == HARDWARE_SEGA_MEGACD || nHardware == HARDWARE_SONY_PSX_CONSOLE) {
 		if (CDEmuInit()) {
 			FBAPopupAddText(PUF_TEXT_DEFAULT, MAKEINTRESOURCE(IDS_ERR_CDEMU_INI_FAIL));
 			FBAPopupDisplay(PUF_TYPE_ERROR);
@@ -217,6 +218,8 @@ INT32 DrvInit(INT32 nDrvNum, bool bRestore)
 		} else if (nHardware == HARDWARE_SEGA_MEGACD) {
 			SegaCDInfo_Init();
 			NeoCDZRateChange();
+		} else if (nHardware == HARDWARE_SONY_PSX_CONSOLE) {
+			PsxCDInfo_Init();
 		}
 	}
 
@@ -268,6 +271,8 @@ INT32 DrvInit(INT32 nDrvNum, bool bRestore)
 
 	bDrvOkay = 1;
 
+	MacroRecInit();
+
 	if (BurnDrvGetFlags() & BDF_ORIENTATION_VERTICAL) {
 		nScreenSize = nScreenSizeVer;
 		bVidArcaderes = bVidArcaderesVer;
@@ -290,6 +295,7 @@ INT32 DrvInit(INT32 nDrvNum, bool bRestore)
 
 	VidExit();
 	POST_INITIALISE_MESSAGE;
+	CallRegisteredLuaFunctions(LUACALL_ONSTART);
 
 	return 0;
 }
@@ -302,6 +308,7 @@ INT32 DrvInitCallback()
 INT32 DrvExit()
 {
 	if (bDrvOkay) {
+		ScrnExitLua();
 		NeoCDZRateChangeback();
 		StopReplay();
 		VidExit();
@@ -325,6 +332,7 @@ INT32 DrvExit()
 				bSaveRAM = false;
 			}
 
+			MacroRecExit();
 			ConfigGameSave(bSaveInputs);
 			GameInpExit();
 			BurnDrvExit();

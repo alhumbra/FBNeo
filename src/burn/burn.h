@@ -48,6 +48,7 @@
  #define BUILD_PGM2
  #define BUILD_PRE90S
  #define BUILD_PSIKYO
+ #define BUILD_PSX
  #define BUILD_PST90S
  #define BUILD_SEGA
  #define BUILD_SG1000
@@ -384,6 +385,23 @@ extern INT32 nBurnArtworkDefaults;					// parts shown in games without their own
 #define ARTWORK_DEFAULT_CPANEL		(1 << 4)
 #define ARTWORK_DEFAULT_ALL			0x1f
 
+// Built-in overlay: a driver's own color gel, registered from its Init. With artwork enabled and no
+// artwork file for the game, it's the game's artwork: the screen with the gel over it (multiply), in
+// an "Overlay" collection
+#define BURN_ARTWORK_SHAPE_RECT		0
+#define BURN_ARTWORK_SHAPE_DISK		1
+struct BurnArtworkShape {
+	INT32 nType;
+	float x0, y0, x1, y1;		// overlay coordinates, display orientation
+	UINT32 nColor;				// 0xRRGGBB
+};
+// shapes in drawing order (a later one covers an earlier one); (fX, fY, fW, fH) is the part of the
+// overlay coordinates the game screen covers. NULL / 0 clears it. Registering again while the game
+// runs (also from the driver's draw function) redraws the gel; the artwork's size doesn't change
+void BurnArtworkSetBuiltinOverlay(const BurnArtworkShape *pShapes, INT32 nCount, float fX, float fY, float fW, float fH);
+// every frame before drawing: the driver's overlay DIP; does nothing for an artwork file
+void BurnArtworkShowBuiltinOverlay(INT32 bShow);
+
 // Layered artwork: frontends that composite the artwork themselves (e.g. on the GPU, so their
 // effects / shaders only touch the game image). out = Add + Mul * (Under + game), per channel
 struct BurnArtworkLayers {
@@ -401,6 +419,7 @@ INT32 BurnArtworkGetLayers(BurnArtworkLayers *pLayers);	// returns 0 if not laye
 
 extern INT32 nBurnFPS;
 extern INT32 nBurnCPUSpeedAdjust;
+extern INT32 bBurnUseRecompiler;			// 1: CPU cores with a recompiler use it (MIPS III/IV; FBNEO_DRC=1 / 0 overrides it)
 
 extern UINT32 nBurnDrvCount;		// Count of game drivers
 extern UINT32 nBurnDrvActive;		// Which game driver is selected
@@ -665,6 +684,7 @@ int BurnComputeSHA1(const UINT8 *buffer, int buffer_size, char *hash_str);
 #define HARDWARE_PREFIX_ASTROHOME                       (0x24000000)
 #define HARDWARE_PREFIX_GBA                             (0x25000000)
 #define HARDWARE_PREFIX_ATARI2600                       (0x26000000)
+#define HARDWARE_PREFIX_SONY_PSX                        (0x27000000)
 
 #define HARDWARE_SNK_NGP								(HARDWARE_PREFIX_NGP | 0x00000000)
 #define HARDWARE_SNK_NGPC								(HARDWARE_PREFIX_NGP | 0x00000001) // must not be 0x10000
@@ -924,6 +944,9 @@ int BurnComputeSHA1(const UINT8 *buffer, int buffer_size, char *hash_str);
 #define HARDWARE_GBA                                    (HARDWARE_PREFIX_GBA)
 
 #define HARDWARE_ATARI2600                              (HARDWARE_PREFIX_ATARI2600)
+
+#define HARDWARE_SONY_PSX_CONSOLE                       (HARDWARE_PREFIX_SONY_PSX | 0x00010000)
+#define HARDWARE_SONY_PSX_ARCADE                        (HARDWARE_PREFIX_SONY_PSX | 0x00020000)
 
 // flags for the genre member
 #define GBF_HORSHOOT									(1 << 0)

@@ -171,6 +171,9 @@ static int GetInput(bool bCopy)
 
 	// Update Input Set dialog
 	InpsUpdate();
+
+	// Update the input macro editor (playhead, live inputs, hotkey capture)
+	MacroRecDlgUpdate();
 	return 0;
 }
 
@@ -585,6 +588,7 @@ int RunFrame(int bDraw, int bPause)
 				}
 			} else {
 				GetInput(true);					// Update inputs
+				MacroRecFrame();				// Input macros: hotkeys, playback, recording
 			}
 		}
 
@@ -1132,6 +1136,10 @@ int RunMessageLoop()
 					break;
 				}
 
+				if (MacroRecCaptureMessage(&Msg)) {										// Macro editor is waiting for a hotkey
+					continue;
+				}
+
 				if (bKeyboardGrab && !bDrvOkay) {										// game was closed: give the keyboard back
 					RunSetKeyboardGrab(false);
 				}
@@ -1174,6 +1182,7 @@ int RunMessageLoop()
 						static int count = 0;
 						if (count++ == 0) {
 							char* p = NULL;
+							bprintf(0, _T("*** Put on your seatbelt - we're testing crash (alt-c)!\n"));
 							if (*p) { printf("crash...\n"); }
 							*p = 0xff;
 						}

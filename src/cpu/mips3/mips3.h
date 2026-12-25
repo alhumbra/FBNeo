@@ -60,11 +60,21 @@ void mips3_invalidate(UINT32 nStart, UINT32 nEnd);
 UINT8 mips3_read_phys8(UINT32 pa);
 UINT8 mips3_cheat_read8(UINT32 a);
 void mips3_cheat_write8(UINT32 a, UINT8 d);
+UINT8 mips3_cheat_read8_physical(UINT32 a);
+void mips3_cheat_write8_physical(UINT32 a, UINT8 d);
+
+// main RAM the recompiler's mirror can show (Mips3AllocRam)
+UINT8 *mips3_alloc_ram(UINT32 nBytes);
+void mips3_free_ram(UINT8 *p);
 
 // before the first write through a direct map to physical page n (4KB, below nBytes) while map[n] is 0,
 // callback(n) runs (if not NULL) and map[n] is set
 void mips3_set_write_track(UINT8 *map, UINT32 nBytes, void (*callback)(UINT32 page));
 
 void mips3_burn_cycles(INT32 cycles);
+
+// Mips3UseRecompiler, after mips3_init: 0 keeps the interpreter until the
+// next mips3_init (nothing without the recompiler)
+void mips3_use_recompiler(INT32 use);
 
 #endif

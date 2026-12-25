@@ -3,6 +3,7 @@
 #include "neocdlist.h"
 #include "pcecdlist.h"
 #include "segacdlist.h"
+#include "psxcdlist.h"
 
 int bDrvOkay = 0;						// 1 if the Driver has been initted okay, and it's okay to use the BurnDrv functions
 
@@ -203,7 +204,7 @@ int DrvInit(int nDrvNum, bool bRestore)
 	}
 
 	INT32 nHardware = BurnDrvGetHardwareCode() & HARDWARE_PUBLIC_MASK;
-	if (nHardware == HARDWARE_SNK_NEOCD || nHardware == HARDWARE_PCENGINE_PCE_CD || nHardware == HARDWARE_SEGA_MEGACD) {
+	if (nHardware == HARDWARE_SNK_NEOCD || nHardware == HARDWARE_PCENGINE_PCE_CD || nHardware == HARDWARE_SEGA_MEGACD || nHardware == HARDWARE_SONY_PSX_CONSOLE) {
 		if (CDEmuInit()) {
 			FBAPopupAddText(PUF_TEXT_DEFAULT, MAKEINTRESOURCE(IDS_ERR_CDEMU_INI_FAIL));
 			FBAPopupDisplay(PUF_TYPE_ERROR);
@@ -221,6 +222,8 @@ int DrvInit(int nDrvNum, bool bRestore)
 		} else if (nHardware == HARDWARE_SEGA_MEGACD) {
 			SegaCDInfo_Init();
 			NeoCDZRateChange();
+		} else if (nHardware == HARDWARE_SONY_PSX_CONSOLE) {
+			PsxCDInfo_Init();		// (the CD audio goes through the SPU, no CD stream to set up)
 		}
 	}
 
@@ -274,6 +277,8 @@ int DrvInit(int nDrvNum, bool bRestore)
 	BurnExtLoadRom = DrvLoadRom;
 
 	bDrvOkay = 1;						// Okay to use all BurnDrv functions
+
+	MacroRecInit();						// Load this game's input macros
 
 	if (BurnDrvGetFlags() & BDF_ORIENTATION_VERTICAL) {
 		nScreenSize = nScreenSizeVer;
@@ -350,6 +355,7 @@ int DrvExit()
 				bSaveRAM = false;
 			}
 
+			MacroRecExit();				// Save input macros, close the macro editor
 			ConfigGameSave(bSaveInputs);
 			GameInpExit();				// Exit game input
 			BurnDrvExit();				// Exit the driver

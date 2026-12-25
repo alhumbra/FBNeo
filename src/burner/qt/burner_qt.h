@@ -213,6 +213,39 @@ extern TCHAR szQtHorScreen[32], szQtVerScreen[32];
 int ChooseMonitorCreate();
 void ScrnSetArtworkTarget();
 bool ScrnHasFocus();
+#if defined (FBNEO_DEBUG)
+extern bool bDisableDebugConsole;
+enum { DEBUGCONSOLE_TEXT = 0, DEBUGCONSOLE_UI, DEBUGCONSOLE_BRIGHT, DEBUGCONSOLE_ERROR, DEBUGCONSOLE_NORMAL };
+void QtDebugConsoleOpen();
+void QtDebugConsoleWrite(INT32 nColour, const char* pszText);
+void QtDebugConsoleClose();
+#endif
+int DebugCreate();
+int DebugExit();
+INT32 MacroRecInit();
+INT32 MacroRecExit();
+void MacroRecFrame();
+extern void (*cBurnerKeyCallback)(UINT8 code, UINT8 KeyType, UINT8 down);
+void MacroRecDlgUpdate();
+INT32 MacroRecDlgCreate();
+void MacroRecToggleRecord();
+bool MacroRecIsOpen();
+void QtLuaMessage(const char* pszText, const char* pszTitle);
+const char* QtLuaPopup(const char* pszText, const char* pszTitle, int nType, int nIcon);
+bool QtLuaAskKill();
+void QtLuaConsolePrint(INT64 nUid, const char* pszText);
+void QtLuaOnStart(INT64 nUid);
+void QtLuaOnStop(INT64 nUid);
+bool QtLuaConsoleIsOpen();
+int QtLuaKeyDown(int nVK);
+void QtLuaMouse(INT32* pX, INT32* pY, INT32* pW, INT32* pH);
+void ScrnInitLua();
+void ScrnExitLua();
+void LuaConsoleCommand(INT32 nAction);
+bool LuaConsoleIsOpen();
+void EmulatorAppDoFast(bool dofast);
+extern bool bModelessMenu;
+extern bool bAdaptivepopup;
 extern INT32 bAutoPause;
 bool InpdIsOpen();
 extern bool bInpCheatDlgOpen;
@@ -222,6 +255,7 @@ extern bool bAutoLoadGameList;
 extern INT32 nIniVersion;
 extern bool bMonitorAutoCheck;
 extern INT32 nAudSDLDeviceFrames;
+void AudSDL3Shutdown();
 INT32 ConfigAppLoad();
 INT32 ConfigAppSave();
 struct SubDirInfo {
@@ -348,6 +382,7 @@ enum {
 	HOTKEY_ACT_LUA_STOP,
 	HOTKEY_ACT_LUA_BROWSE,
 	HOTKEY_ACT_NETPLAY_CHAT,
+	HOTKEY_ACT_KEYBOARD_GRAB,
 };
 UINT32 HotkeyVKFromKey(INT32 nQtKey, UINT32 nQtModifiers, UINT32 nNativeScanCode);
 UINT32 HotkeyModsFromQt(UINT32 nQtModifiers);
@@ -362,6 +397,8 @@ int HotkeysCreate();
 
 void RunHotkeyKeyDown(UINT32 nVK, UINT32 nMods, bool bRepeat);
 void RunHotkeyKeyUp(UINT32 nVK);
+extern bool bKeyboardGrab;
+void RunSetKeyboardGrab(bool bGrab);
 bool RunHotkeyActionAvailable(INT32 nAction);
 
 bool MenuHasCommand(const TCHAR* szName);

@@ -79,6 +79,7 @@ static UINT8 DrvRecalc;
 // board state
 static UINT32 intreq;
 static UINT32 intena;
+static UINT32 intena_pending;	// written, takes effect 2 cycles later (not saved: always within a run)
 static UINT32 timer_val[4];
 static UINT32 timer_orig[4];
 static INT32 timer_start[4];    // i960 cycle the timer was started at
@@ -728,10 +729,10 @@ STDINPUTINFO(Daytona)
 static struct BurnInputInfo VcopInputList[] = {
     {"P1 Coin",         BIT_DIGITAL,    DrvJoy1 + 0,    "p1 coin"       },
     {"P1 Start",        BIT_DIGITAL,    DrvJoy1 + 4,    "p1 start"      },
-    A("P1 Gun X",       BIT_ANALOG_REL, &DrvGun[0],     "p1 x-axis"     ),
-    A("P1 Gun Y",       BIT_ANALOG_REL, &DrvGun[1],     "p1 y-axis"     ),
-    {"P1 Trigger",      BIT_DIGITAL,    DrvJoy2 + 0,    "p1 fire 1"     },
-    {"P1 Reload",       BIT_DIGITAL,    DrvJoy4 + 4,    "p1 fire 2"     },
+    A("P1 Gun X",       BIT_ANALOG_REL, &DrvGun[0],     "mouse x-axis"  ),
+    A("P1 Gun Y",       BIT_ANALOG_REL, &DrvGun[1],     "mouse y-axis"  ),
+    {"P1 Trigger",      BIT_DIGITAL,    DrvJoy2 + 0,    "mouse button 1"},
+    {"P1 Reload",       BIT_DIGITAL,    DrvJoy4 + 4,    "mouse button 2"},
 
     {"P2 Coin",         BIT_DIGITAL,    DrvJoy1 + 1,    "p2 coin"       },
     {"P2 Start",        BIT_DIGITAL,    DrvJoy1 + 5,    "p2 start"      },
@@ -805,10 +806,10 @@ STDINPUTINFO(Srallyc)
 static struct BurnInputInfo Vcop2InputList[] = {
     {"P1 Coin",         BIT_DIGITAL,    DrvJoy1 + 0,    "p1 coin"       },
     {"P1 Start",        BIT_DIGITAL,    DrvJoy1 + 4,    "p1 start"      },
-    A("P1 Gun X",       BIT_ANALOG_REL, &DrvGun[0],     "p1 x-axis"     ),
-    A("P1 Gun Y",       BIT_ANALOG_REL, &DrvGun[1],     "p1 y-axis"     ),
-    {"P1 Trigger",      BIT_DIGITAL,    DrvJoy2 + 0,    "p1 fire 1"     },
-    {"P1 Reload",       BIT_DIGITAL,    DrvJoy4 + 4,    "p1 fire 2"     },
+    A("P1 Gun X",       BIT_ANALOG_REL, &DrvGun[0],     "mouse x-axis"  ),
+    A("P1 Gun Y",       BIT_ANALOG_REL, &DrvGun[1],     "mouse y-axis"  ),
+    {"P1 Trigger",      BIT_DIGITAL,    DrvJoy2 + 0,    "mouse button 1"},
+    {"P1 Reload",       BIT_DIGITAL,    DrvJoy4 + 4,    "mouse button 2"},
 
     {"P2 Coin",         BIT_DIGITAL,    DrvJoy1 + 1,    "p2 coin"       },
     {"P2 Start",        BIT_DIGITAL,    DrvJoy1 + 5,    "p2 start"      },
@@ -975,10 +976,10 @@ static struct BurnInputInfo VonInputList[] = {
     {"P1 Left Down",    BIT_DIGITAL,    DrvJoy2 + 4,    "p1 down"   },
     {"P1 Left Left",    BIT_DIGITAL,    DrvJoy2 + 7,    "p1 left"   },
     {"P1 Left Right",   BIT_DIGITAL,    DrvJoy2 + 6,    "p1 right"  },
-    {"P1 Right Up",     BIT_DIGITAL,    DrvJoy3 + 5,    "p1 fire 5" },
-    {"P1 Right Down",   BIT_DIGITAL,    DrvJoy3 + 4,    "p1 fire 6" },
-    {"P1 Right Left",   BIT_DIGITAL,    DrvJoy3 + 7,    "p1 fire 7" },
-    {"P1 Right Right",  BIT_DIGITAL,    DrvJoy3 + 6,    "p1 fire 8" },
+    {"P1 Right Up",     BIT_DIGITAL,    DrvJoy3 + 5,    "p1 up 2" },
+    {"P1 Right Down",   BIT_DIGITAL,    DrvJoy3 + 4,    "p1 down 2" },
+    {"P1 Right Left",   BIT_DIGITAL,    DrvJoy3 + 7,    "p1 left 2" },
+    {"P1 Right Right",  BIT_DIGITAL,    DrvJoy3 + 6,    "p1 right 2" },
     {"P1 Left Shot",    BIT_DIGITAL,    DrvJoy2 + 0,    "p1 fire 1" },
     {"P1 Left Dash",    BIT_DIGITAL,    DrvJoy2 + 1,    "p1 fire 2" },
     {"P1 Right Shot",   BIT_DIGITAL,    DrvJoy3 + 0,    "p1 fire 3" },
@@ -1048,9 +1049,9 @@ STDINPUTINFO(Indy500)
 static struct BurnInputInfo GunAnalogInputList[] = {
     {"P1 Coin",         BIT_DIGITAL,    DrvJoy1 + 0,    "p1 coin"       },
     {"P1 Start",        BIT_DIGITAL,    DrvJoy1 + 4,    "p1 start"      },
-    A("P1 Gun X",       BIT_ANALOG_REL, &DrvGun[0],     "p1 x-axis"     ),
-    A("P1 Gun Y",       BIT_ANALOG_REL, &DrvGun[1],     "p1 y-axis"     ),
-    {"P1 Trigger",      BIT_DIGITAL,    DrvJoy2 + 0,    "p1 fire 1"     },
+    A("P1 Gun X",       BIT_ANALOG_REL, &DrvGun[0],     "mouse x-axis"  ),
+    A("P1 Gun Y",       BIT_ANALOG_REL, &DrvGun[1],     "mouse y-axis"  ),
+    {"P1 Trigger",      BIT_DIGITAL,    DrvJoy2 + 0,    "mouse button 1"},
 
     {"P2 Coin",         BIT_DIGITAL,    DrvJoy1 + 1,    "p2 coin"       },
     {"P2 Start",        BIT_DIGITAL,    DrvJoy1 + 5,    "p2 start"      },
@@ -1230,9 +1231,9 @@ static struct BurnInputInfo WaverunrInputList[] = {
     {"P1 Coin",         BIT_DIGITAL,    DrvJoy1 + 0,    "p1 coin"   },
     {"P1 Start",        BIT_DIGITAL,    DrvJoy1 + 6,    "p1 start"  },
     A("P1 Handle Bar",  BIT_ANALOG_REL, &DrvAnalogPort0,"p1 x-axis" ),
-    A("P1 Roll",        BIT_ANALOG_REL, &DrvAnalogPort1,"p2 x-axis" ),
+    A("P1 Roll",        BIT_ANALOG_REL, &DrvAnalogPort1,"p1 rx-axis"),
     A("P1 Accelerator", BIT_ANALOG_REL, &DrvAnalogPort2,"p1 fire 2" ),
-    A("P1 Pitch",       BIT_ANALOG_REL, &DrvAnalogPort3,"p2 y-axis" ),
+    A("P1 Pitch",       BIT_ANALOG_REL, &DrvAnalogPort3,"p1 ry-axis"),
     {"P1 View",         BIT_DIGITAL,    DrvJoy2 + 0,    "p1 fire 1" },
 
     {"Reset",           BIT_DIGITAL,    &DrvReset,      "reset"     },
@@ -1285,10 +1286,10 @@ STDINPUTINFO(Segawski)
 static struct BurnInputInfo BelInputList[] = {
     {"P1 Coin",         BIT_DIGITAL,    DrvJoy1 + 0,    "p1 coin"       },
     {"P1 Start",        BIT_DIGITAL,    DrvJoy1 + 4,    "p1 start"      },
-    A("P1 Gun X",       BIT_ANALOG_REL, &DrvGun[0],     "p1 x-axis"     ),
-    A("P1 Gun Y",       BIT_ANALOG_REL, &DrvGun[1],     "p1 y-axis"     ),
-    {"P1 Trigger",      BIT_DIGITAL,    DrvJoy2 + 0,    "p1 fire 1"     },
-    {"P1 Missile",      BIT_DIGITAL,    DrvJoy2 + 4,    "p1 fire 2"     },
+    A("P1 Gun X",       BIT_ANALOG_REL, &DrvGun[0],     "mouse x-axis"  ),
+    A("P1 Gun Y",       BIT_ANALOG_REL, &DrvGun[1],     "mouse y-axis"  ),
+    {"P1 Trigger",      BIT_DIGITAL,    DrvJoy2 + 0,    "mouse button 1"},
+    {"P1 Missile",      BIT_DIGITAL,    DrvJoy2 + 4,    "mouse button 2"},
 
     {"P2 Coin",         BIT_DIGITAL,    DrvJoy1 + 1,    "p2 coin"       },
     {"P2 Start",        BIT_DIGITAL,    DrvJoy1 + 5,    "p2 start"      },
@@ -1561,6 +1562,14 @@ static void irq_raise(INT32 line)
 static void sound_ready_check()
 {
     if (M1UsartTxRdy(0) || M1UsartRxRdy(0)) irq_raise(10);
+}
+
+// the irq mask changes 80ns (2 cycles) after it's written: vcop2 re-enables the sound irq, then
+// stores the new count of its sound queue, which the irq reads
+static void intena_update()
+{
+    intena = intena_pending;
+    sound_ready_check();
 }
 
 static void usart_write(INT32 offset, UINT8 data)
@@ -4677,7 +4686,7 @@ static void main_write_dword(UINT32 address, UINT32 data)
         case 0x00980008: geo_ctl1_write(data); return;
         case 0x0098000c: videocontrol = data; return;
         case 0x00e80000: intreq &= data; irq_update(); return;
-        case 0x00e80004: intena = data; sound_ready_check(); return;
+        case 0x00e80004: intena_pending = data; i960SetTimer(2, intena_update); return;
         case 0x00f00000: case 0x00f00004: case 0x00f00008: case 0x00f0000c:
             timers_write((address >> 2) & 3, data);
             return;
@@ -4989,7 +4998,7 @@ static INT32 DrvDoReset(INT32 clear_mem)
     // the geometrizer reads sane defaults from its buffer
     for (INT32 i = 0; i < 0x20000 / 4; i++) DrvBufferRAM[i] = 0x07800f0f;
 
-    intreq = intena = 0;
+    intreq = intena = intena_pending = 0;
     coproctl = coprocnt = 0;
     geoctl = geocnt = 0;
     geo_write_start = geo_read_start = 0;
@@ -5398,6 +5407,7 @@ static void set_sound_volumes()
 
 static INT32 DrvInit()
 {
+    BurnSetRefreshRate(REFRESH_RATE);
     // the "Resolution" dip is read only here, when the game starts
     nHiresMode = DrvDips[3] & 7;
     if (nHiresMode > 4) nHiresMode = 0;
@@ -5494,6 +5504,11 @@ static INT32 DrvInit()
     }
     if (has_fb) i960MapMemory((UINT8*)DrvFbRAM, 0x11600000, 0x116fffff, MAP_READ | MAP_WRITE);
     i960SetBurst(0x01800000, 0x0181bfff, 1);
+    if (!BOARD_2BC) {
+        i960SetBurst(0x00804000, 0x00807fff, 1);    // the tgp's program and function ports, as MAME
+        i960SetBurst(0x00880000, 0x00883fff, 1);
+    }
+    if (prot_5881) i960SetBurst(0x01d80000, 0x01d8ffff, 1);
     i960SetReadByteHandler(main_read_byte);
     i960SetReadWordHandler(main_read_word);
     i960SetReadDwordHandler(main_read_dword);
@@ -5590,8 +5605,6 @@ static INT32 DrvInit()
     }
     render_threads_init();
     gamma_init();
-    DrvRecalc = 1;
-    BurnSetRefreshRate(REFRESH_RATE);
 
     DrvDoReset(1);
 
@@ -8482,7 +8495,7 @@ struct BurnDriver BurnDrvSchamp = {
     "schamp", NULL, NULL, NULL, "1996",
     "Sonic Championship (USA)\0", NULL, "Sega", "Model 2B",
     NULL, NULL, NULL, NULL,
-    BDF_GAME_WORKING, 2, HARDWARE_SEGA_MISC, GBF_VSFIGHT, 0,
+    BDF_GAME_WORKING, 2, HARDWARE_SEGA_MISC, GBF_VSFIGHT, FBF_SONIC,
     NULL, schampRomInfo, schampRomName, NULL, NULL, NULL, NULL, SchampInputInfo, Vf2DIPInfo,
     FvipersInit, DrvExit, DrvFrame, DrvDraw, DrvScan, &DrvRecalc, 0x2000,
     496, 384, 4, 3
@@ -8524,7 +8537,7 @@ struct BurnDriver BurnDrvSfight = {
     "sfight", "schamp", NULL, NULL, "1996",
     "Sonic the Fighters (Japan)\0", NULL, "Sega", "Model 2B",
     NULL, NULL, NULL, NULL,
-    BDF_GAME_WORKING | BDF_CLONE, 2, HARDWARE_SEGA_MISC, GBF_VSFIGHT, 0,
+    BDF_GAME_WORKING | BDF_CLONE, 2, HARDWARE_SEGA_MISC, GBF_VSFIGHT, FBF_SONIC,
     NULL, sfightRomInfo, sfightRomName, NULL, NULL, NULL, NULL, SchampInputInfo, Vf2DIPInfo,
     FvipersInit, DrvExit, DrvFrame, DrvDraw, DrvScan, &DrvRecalc, 0x2000,
     496, 384, 4, 3

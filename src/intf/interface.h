@@ -56,6 +56,7 @@ void InputStopRumble();
 INT32 InputSetCooperativeLevel(const bool bExclusive, const bool bForeGround);
 INT32 InputMake(bool bCopy);
 INT32 InputFind(const INT32 nFlags);
+INT32 InputGetSwitchState(INT32 nCode);
 INT32 InputGetControlName(INT32 nCode, TCHAR* pszDeviceName, TCHAR* pszControlName);
 InterfaceInfo* InputGetInfo();
 
@@ -82,6 +83,9 @@ struct CDEmuDo {
 	INT32			   (*CDEmuGetCurrentLBA)();
 	INT32			   (*CDEmuGetSoundBuffer)(INT16* buffer, INT32 samples);
 	INT32              (*CDEmuScan)(INT32 nAction, INT32 *pnMin);
+	INT32              (*CDEmuReadRawSector)(INT32 nLba, UINT8* pBuffer);
+	INT32              (*CDEmuGetTrackInfo)(INT32 nTrack, INT32* pnStartLBA, INT32* pnAudio, INT32* pnPregap);
+	INT32              (*CDEmuGetSectorCount)();
 	// Get plugin info
 	INT32			   (*GetPluginSettings)(InterfaceInfo* pInfo);
 	const TCHAR*	 szModuleName;
